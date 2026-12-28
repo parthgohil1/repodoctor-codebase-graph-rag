@@ -301,7 +301,7 @@ class CodeGraph:
         self.total_lines: int = 0
         self._build()
 
-    def _build(self) -> None:
+    def _scan_files(self) -> dict[str, str]:
         route_map: dict[str, str] = {}
         for path in sorted(self.repo_path.rglob("*")):
             if not path.is_file() or path.suffix.lower() not in SUPPORTED_EXTS:
@@ -316,18 +316,17 @@ class CodeGraph:
             self.files.append(rel)
             self.file_sources[rel] = src
             self.total_lines += len(src.splitlines())
-
             if path.suffix.lower() == ".py":
                 py_nodes, routes = _extract_python_file(rel, src)
                 for n in py_nodes:
                     self.nodes[n.id] = n
-                for route_url, handler_name in routes.items():
-                    route_map[route_url] = handler_name
+                route_map.update(routes)
             else:
                 for n in _extract_js_file(rel, src):
                     self.nodes[n.id] = n
+        return route_map
 
-        # Build lookup maps for resolving calls
+    def _build_lookup_maps(self) -> tuple[dict[str, list[str]], dict[tuple[str, str], str]]:
         by_simple_name: dict[str, list[str]] = {}
         by_file_and_name: dict[tuple[str, str], str] = {}
         for nid, n in self.nodes.items():
@@ -336,51 +335,61 @@ class CodeGraph:
             by_simple_name.setdefault(n.name, []).append(nid)
             by_file_and_name[(n.file, simple)] = nid
             by_file_and_name[(n.file, n.name)] = nid
+        return by_simple_name, by_file_and_name
 
+    def _resolve_target(
+        self,
+        node: CodeNode,
+        raw_call: str,
+        by_simple: dict[str, list[str]],
+        by_file_name: dict[tuple[str, str], str],
+    ) -> str | None:
+        target = by_file_name.get((node.file, raw_call))
+        if target is not None:
+            return target
+        cands = [c for c in by_simple.get(raw_call, []) if self.nodes[c].layer != "test"] or by_simple.get(raw_call, [])
+        if not cands:
+            return None
+        same_lang = [c for c in cands if Path(self.nodes[c].file).suffix == Path(node.file).suffix]
+        return same_lang[0] if same_lang else cands[0]
+
+    def _match_route_handler(self, http_path: str, route_map: dict[str, str]) -> str | None:
+        norm_url = http_path.rstrip("/")
+        if norm_url in route_map:
+            return route_map[norm_url]
+        for r_url, h_name in route_map.items():
+            base = r_url.split("{")[0].rstrip("/")
+            if base and norm_url.startswith(base):
+                return h_name
+        return None
+
+    def _add_edge(self, src_id: str, dst_id: str, kind: str, edge_keys: set[tuple[str, str, str]]) -> None:
+        if src_id == dst_id or src_id not in self.nodes or dst_id not in self.nodes:
+            return
+        key = (src_id, dst_id, kind)
+        if key in edge_keys:
+            return
+        edge_keys.add(key)
+        self.edges.append(CodeEdge(source=src_id, target=dst_id, kind=kind))
+        self.out_adj.setdefault(src_id, []).append(dst_id)
+        self.in_adj.setdefault(dst_id, []).append(src_id)
+
+    def _build(self) -> None:
+        route_map = self._scan_files()
+        by_simple, by_file_name = self._build_lookup_maps()
         edge_keys: set[tuple[str, str, str]] = set()
 
-        def _add_edge(src_id: str, dst_id: str, kind: str) -> None:
-            if src_id == dst_id or src_id not in self.nodes or dst_id not in self.nodes:
-                return
-            key = (src_id, dst_id, kind)
-            if key in edge_keys:
-                return
-            edge_keys.add(key)
-            self.edges.append(CodeEdge(source=src_id, target=dst_id, kind=kind))
-            self.out_adj.setdefault(src_id, []).append(dst_id)
-            self.in_adj.setdefault(dst_id, []).append(src_id)
-
-        # 1. Resolve intra-language function & method calls
         for nid, node in self.nodes.items():
             for raw_call in node.calls_raw:
-                # Prefer same-file match, else unique/non-test global match
-                target = by_file_and_name.get((node.file, raw_call))
-                if target is None:
-                    cands = [c for c in by_simple_name.get(raw_call, []) if self.nodes[c].layer != "test"]
-                    if not cands:
-                        cands = by_simple_name.get(raw_call, [])
-                    if cands:
-                        # Prefer same language extension
-                        same_lang = [c for c in cands if Path(self.nodes[c].file).suffix == Path(node.file).suffix]
-                        target = same_lang[0] if same_lang else cands[0]
+                target = self._resolve_target(node, raw_call, by_simple, by_file_name)
                 if target is not None:
-                    _add_edge(nid, target, "call")
-
-            # 2. Cross-boundary HTTP edges: JS fetch("/api/...") -> Python Route("/api/...", handler)
+                    self._add_edge(nid, target, "call", edge_keys)
             for http_path in node.http_paths:
-                norm_url = http_path.rstrip("/")
-                handler_name = route_map.get(norm_url)
-                if not handler_name:
-                    # Try prefix match for template URLs like /api/documents/${name}
-                    for r_url, h_name in route_map.items():
-                        base = r_url.split("{")[0].rstrip("/")
-                        if base and norm_url.startswith(base):
-                            handler_name = h_name
-                            break
+                handler_name = self._match_route_handler(http_path, route_map)
                 if handler_name:
-                    for tgt_id in by_simple_name.get(handler_name, []):
+                    for tgt_id in by_simple.get(handler_name, []):
                         if self.nodes[tgt_id].kind in ("route", "function", "async_function"):
-                            _add_edge(nid, tgt_id, "http")
+                            self._add_edge(nid, tgt_id, "http", edge_keys)
 
         for nid, node in self.nodes.items():
             node.in_degree = len(self.in_adj.get(nid, []))
