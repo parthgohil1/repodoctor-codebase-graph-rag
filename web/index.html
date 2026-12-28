@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RepoDoctor — Grafana-Style Codebase Call-Graph &amp; Bug-Trace Dashboard</title>
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Grafana-style top bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <circle cx="6" cy="12" r="3" stroke="#ff9830" stroke-width="1.8" fill="rgba(255,152,48,0.2)"/>
+            <circle cx="18" cy="6" r="2.7" stroke="#5794f2" stroke-width="1.8" fill="rgba(87,148,242,0.2)"/>
+            <circle cx="18" cy="18" r="2.7" stroke="#73bf69" stroke-width="1.8" fill="rgba(115,191,105,0.2)"/>
+            <path d="M8.8 10.8L15.4 7.3M8.8 13.2L15.4 16.7" stroke="#c7d0d9" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <h1>RepoDoctor <span class="ver-badge">Observability · AST Graph-RAG</span></h1>
+          <p class="subtitle">Grafana-style codebase dashboard · Local folder picker · Interactive Call-Graph Galaxy</p>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button type="button" id="quickBrowseBtn" class="gf-btn orange-outline" title="Browse a local repository folder on this PC">📁 Add Local Repo</button>
+        <div class="health-pill" id="headerHealthPill">
+          <span class="pulse-dot"></span>
+          <span id="headerHealthText">Health —</span>
+        </div>
+        <select id="repoSelect" class="repo-select" aria-label="Select repository"></select>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="galaxy" role="tab" aria-selected="true">Dashboard &amp; Galaxy</button>
+      <button class="tab" data-tab="trace" role="tab" aria-selected="false">Trace &amp; Diagnose</button>
+      <button class="tab" data-tab="doctor" role="tab" aria-selected="false">Health Doctor</button>
+      <button class="tab" data-tab="eval" role="tab" aria-selected="false">Eval &amp; Load Repo</button>
+    </nav>
+
+    <main>
+      <!-- TAB 1: GRAFANA DASHBOARD & CALL-GRAPH GALAXY -->
+      <section id="tab-galaxy" class="view active" role="tabpanel">
+        <!-- Grafana Stat Panels Row -->
+        <div class="gf-stat-row">
+          <div class="gf-panel stat">
+            <div class="gf-panel-head"><span class="p-dot blue"></span><span>Files Parsed</span></div>
+            <div class="gf-stat-val" id="stFiles">—</div>
+            <div class="gf-spark" id="sparkFiles"></div>
+          </div>
+          <div class="gf-panel stat">
+            <div class="gf-panel-head"><span class="p-dot orange"></span><span>Code Lines</span></div>
+            <div class="gf-stat-val orange" id="stLines">—</div>
+            <div class="gf-spark" id="sparkLines"></div>
+          </div>
+          <div class="gf-panel stat">
+            <div class="gf-panel-head"><span class="p-dot green"></span><span>AST Symbols</span></div>
+            <div class="gf-stat-val green" id="stNodes">—</div>
+            <div class="gf-spark" id="sparkNodes"></div>
+          </div>
+          <div class="gf-panel stat">
+            <div class="gf-panel-head"><span class="p-dot purple"></span><span>Call Edges</span></div>
+            <div class="gf-stat-val purple" id="stEdges">—</div>
+            <div class="gf-spark" id="sparkEdges"></div>
+          </div>
+          <div class="gf-panel stat">
+            <div class="gf-panel-head"><span class="p-dot blue"></span><span>JS ↔ Py HTTP Links</span></div>
+            <div class="gf-stat-val blue" id="stHttp">—</div>
+            <div class="gf-spark" id="sparkHttp"></div>
+          </div>
+        </div>
+
+        <!-- Grafana Layer Distribution Bar Gauge Panel -->
+        <div class="gf-panel layer-summary-panel">
+          <div class="gf-panel-head">
+            <div class="row-gap"><span class="p-dot green"></span><span>Architecture Layer Distribution</span></div>
+            <span class="mono muted" id="layerSummaryMeta">—</span>
+          </div>
+          <div id="layerBarGauge" class="layer-bar-gauge"></div>
+        </div>
+
+        <!-- Grafana Call-Graph Galaxy Panel -->
+        <div class="gf-panel galaxy-panel" id="galaxyPanel">
+          <div class="gf-panel-head wrap">
+            <div class="row-gap">
+              <span class="p-dot orange"></span>
+              <span>Call-Graph Galaxy</span>
+              <span class="mode-badge" id="diveStatusBadge">Page Scroll Mode</span>
+            </div>
+            <div class="galaxy-toolbar-inline">
+              <input type="text" id="nodeSearchInput" class="search-in" placeholder="Jump symbol (e.g. score_line)..." />
+              <div class="layer-filters" id="layerFilters">
+                <button type="button" class="l-pill active" data-layer="all">All</button>
+                <button type="button" class="l-pill frontend" data-layer="frontend">Frontend</button>
+                <button type="button" class="l-pill api" data-layer="api">API</button>
+                <button type="button" class="l-pill core" data-layer="core">Core</button>
+                <button type="button" class="l-pill script" data-layer="script">Scripts</button>
+              </div>
+              <label class="toggle-chip"><input type="checkbox" id="flowAnimToggle" checked /><span>Pulses</span></label>
+              <label class="toggle-chip"><input type="checkbox" id="showTestsToggle" /><span>Tests</span></label>
+            </div>
+          </div>
+
+          <div class="galaxy-stage" id="galaxyStage">
+            <!-- Explicit Dive-In / Out HUD so page scrolling & galaxy zoom work completely separately! -->
+            <div class="galaxy-hud">
+              <button type="button" id="diveToggleBtn" class="dive-btn" title="Enter interactive Galaxy zoom & pan mode (Esc to exit)">
+                ⌖ Dive Into Galaxy
+              </button>
+              <div class="zoom-cluster">
+                <button type="button" id="zoomInBtn" class="hud-btn" title="Zoom in">+</button>
+                <button type="button" id="zoomOutBtn" class="hud-btn" title="Zoom out">−</button>
+                <button type="button" id="resetViewBtn" class="hud-btn" title="Reset view">↺</button>
+              </div>
+            </div>
+
+            <svg id="galaxySvg" class="galaxy-svg" viewBox="0 0 1240 600" role="img" aria-label="Interactive repository call graph">
+              <defs>
+                <marker id="arrCall" viewBox="0 0 10 10" refX="21" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="rgba(199,208,217,0.48)"/>
+                </marker>
+                <marker id="arrHttp" viewBox="0 0 10 10" refX="21" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#5794f2"/>
+                </marker>
+                <marker id="arrUp" viewBox="0 0 10 10" refX="21" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#ff9830"/>
+                </marker>
+                <marker id="arrDown" viewBox="0 0 10 10" refX="21" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#73bf69"/>
+                </marker>
+                <filter id="glowSoft" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="3" result="blur"/>
+                  <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                </filter>
+              </defs>
+              <g id="layerBands"></g>
+              <g id="edgesLayer"></g>
+              <g id="pulsesLayer"></g>
+              <g id="nodesLayer"></g>
+            </svg>
+
+            <div class="galaxy-legend">
+              <span><i class="dot frontend"></i>Frontend JS</span>
+              <span><i class="dot api"></i>API Routes</span>
+              <span><i class="dot core"></i>Core Engine</span>
+              <span><i class="dot http-line"></i>JS fetch ↔ Py Route</span>
+              <span><i class="dot warn-ring"></i>Health Finding</span>
+              <span class="hint" id="galaxyHint">Scroll normally to scroll page · Click <strong>Dive Into Galaxy</strong> (or Ctrl+Scroll) to zoom &amp; pan</span>
+            </div>
+
+            <!-- Slide-Over Code & Blast-Radius Inspector Drawer -->
+            <aside class="inspector-drawer" id="inspectorDrawer" hidden>
+              <div class="ins-head">
+                <div>
+                  <span class="ins-layer" id="insLayer">CORE</span>
+                  <h2 id="insName">—</h2>
+                  <p class="ins-file" id="insFile">—</p>
+                </div>
+                <button type="button" id="closeInspectorBtn" class="ghost-btn">✕</button>
+              </div>
+              <div class="ins-metrics">
+                <div><span>Complexity</span><strong id="insComp">—</strong></div>
+                <div><span>Lines</span><strong id="insLines">—</strong></div>
+                <div><span>Callers (↑)</span><strong class="orange" id="insIn">—</strong></div>
+                <div><span>Calls (↓)</span><strong class="green" id="insOut">—</strong></div>
+              </div>
+              <div id="insFindingsWrap" class="ins-section" hidden>
+                <h3>Bug-Doctor Findings</h3>
+                <div id="insFindings"></div>
+              </div>
+              <div class="ins-section">
+                <h3>Upstream Callers (Who breaks?)</h3>
+                <div id="insUpstream" class="chip-grid"></div>
+              </div>
+              <div class="ins-section">
+                <h3>Downstream Callees (What it touches)</h3>
+                <div id="insDownstream" class="chip-grid"></div>
+              </div>
+              <div class="ins-section">
+                <h3>Source Code</h3>
+                <pre class="code-box" id="insCode"></pre>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: TRACE & DIAGNOSE -->
+      <section id="tab-trace" class="view" role="tabpanel">
+        <div class="trace-grid">
+          <aside class="gf-panel">
+            <div class="gf-panel-head"><span class="p-dot orange"></span><span>Trace Query Builder</span></div>
+            <div class="field">
+              <label class="label">Curated multi-hop traces</label>
+              <div id="traceChips" class="chip-col"></div>
+            </div>
+            <div class="field">
+              <label class="label" for="traceInput">Ask your codebase <span class="hint">(Ctrl+Enter)</span></label>
+              <textarea id="traceInput" rows="3" placeholder="e.g. Trace how a log line from the browser gets scanned for anomalies"></textarea>
+            </div>
+            <div class="field">
+              <label class="label" for="traceModeSelect">Retrieval engine</label>
+              <select id="traceModeSelect" class="select full">
+                <option value="graph_rag">Graph-Augmented Hybrid RAG + Flow Tracer</option>
+                <option value="symbol_hybrid">Symbol-Aware Hybrid (BM25 + Dense SVD)</option>
+                <option value="naive_bm25">Naive Raw-Code BM25 (Baseline)</option>
+              </select>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="traceBtn" class="btn primary">Trace Execution</button>
+              <button type="button" id="traceCompareBtn" class="btn secondary">Naive vs Graph</button>
+            </div>
+            <p class="err" id="traceError" hidden></p>
+          </aside>
+
+          <div class="stack">
+            <div class="gf-panel">
+              <div class="gf-panel-head wrap">
+                <div class="row-gap">
+                  <span class="p-dot green"></span>
+                  <span class="status-tag" id="traceStatusTag">READY</span>
+                  <span class="mini-pill" id="traceModePill">—</span>
+                </div>
+                <span class="mono muted" id="traceLatency">—</span>
+              </div>
+              <p class="trace-answer" id="traceAnswer">Pick a trace chip or ask any question to visualize the exact cross-file execution chain.</p>
+              <div id="flowChainWrap" class="flow-chain" hidden></div>
+            </div>
+
+            <div class="gf-panel" id="traceCompareCard" hidden>
+              <div class="gf-panel-head wrap">
+                <span>Side-by-Side: Naive BM25 vs. Graph-Augmented RAG</span>
+                <button type="button" id="closeTraceCmpBtn" class="ghost-btn">Dismiss</button>
+              </div>
+              <div class="two-col no-mb">
+                <div class="cmp-panel" id="cmpNaiveList"></div>
+                <div class="cmp-panel graph" id="cmpGraphList"></div>
+              </div>
+            </div>
+
+            <div class="gf-panel">
+              <div class="gf-panel-head wrap">
+                <span>Retrieved Symbols &amp; Code Citations</span>
+                <span class="hint">Click any symbol card to inspect full source + blast radius</span>
+              </div>
+              <div id="traceResults" class="results-grid"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: HEALTH DOCTOR -->
+      <section id="tab-doctor" class="view" role="tabpanel">
+        <div class="doctor-top">
+          <div class="gf-panel gauge-card">
+            <div id="healthGauge"></div>
+            <div class="gauge-meta">
+              <h2 id="doctorRepoName">—</h2>
+              <p class="sub" id="doctorCountsText">—</p>
+              <div class="sev-filters" id="sevFilters">
+                <button type="button" class="s-pill active" data-sev="all">All</button>
+                <button type="button" class="s-pill critical" data-sev="critical">Critical</button>
+                <button type="button" class="s-pill warning" data-sev="warning">Warning</button>
+                <button type="button" class="s-pill info" data-sev="info">Info</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="gf-panel">
+            <div class="gf-panel-head">
+              <div class="row-gap"><span class="p-dot orange"></span><span>Risk Hotspots Bar Gauge</span></div>
+              <span class="mono muted">Complexity + Fan-in/out + Findings</span>
+            </div>
+            <div id="hotspotBars" class="hotspot-bars"></div>
+          </div>
+        </div>
+
+        <div class="gf-panel">
+          <div class="gf-panel-head wrap">
+            <div class="row-gap"><span class="p-dot blue"></span><span>Actionable Static Findings &amp; Fix Diffs</span></div>
+            <span class="mono muted" id="findingsShownLabel">—</span>
+          </div>
+          <div id="findingsList" class="findings-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: EVAL & LOAD REPO -->
+      <section id="tab-eval" class="view" role="tabpanel">
+        <div class="two-col">
+          <div class="gf-panel">
+            <div class="gf-panel-head"><span class="p-dot orange"></span><span>Load Any Local Repository</span></div>
+            <p class="sub" style="margin-bottom:12px;">Click <strong>Browse Folder…</strong> to pick any folder on your computer using Windows Explorer, or paste a path directly.</p>
+            <div class="path-picker-row">
+              <input type="text" id="customRepoPath" class="text-in" placeholder="e.g. C:\Users\parth\Projects\my-app" />
+              <button type="button" id="browseFolderBtn" class="btn secondary nowrap">📁 Browse Folder…</button>
+            </div>
+            <button type="button" id="scanRepoBtn" class="btn primary full-w" style="margin-top:10px;">Scan &amp; Graph Repository</button>
+            <p class="err" id="scanRepoError" hidden></p>
+            <p class="ok-msg" id="scanRepoOk" hidden></p>
+          </div>
+
+          <div class="gf-panel">
+            <div class="gf-panel-head"><span class="p-dot green"></span><span>Code-RAG Benchmark (14 Multi-Hop Queries)</span></div>
+            <p class="sub" style="margin-bottom:10px;">Evaluated on both <code>mini-gpt</code> and <code>production-rag-eval</code> comparing raw BM25 vs Symbol Hybrid vs Graph-RAG.</p>
+            <div id="evalChartBox" class="eval-chart-box"></div>
+          </div>
+        </div>
+
+        <div class="gf-panel">
+          <div class="gf-panel-head"><span class="p-dot blue"></span><span>Loaded Repositories</span></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>Repo</th><th>Files</th><th>Lines</th><th>Symbols</th><th>Edges</th><th>HTTP Links</th><th>Health</th><th>Action</th></tr>
+              </thead>
+              <tbody id="reposTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/static/app.js?v=2"></script>
+</body>
+</html>
