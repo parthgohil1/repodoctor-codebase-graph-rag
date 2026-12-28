@@ -202,126 +202,116 @@ class CodeRAG:
                 return None
         return None
 
+    def _hybrid_base_scores(self, question: str) -> np.ndarray:
+        b = self._bm25(question, naive=False)
+        d = self._dense(question)
+        k_rrf = 40
+        b_rank = {int(i): r for r, i in enumerate(np.argsort(-b)[:24], start=1)}
+        d_rank = {int(i): r for r, i in enumerate(np.argsort(-d)[:24], start=1)}
+        base = np.zeros(len(self.nodes), dtype=np.float64)
+        q_low = question.lower()
+        for i, n in enumerate(self.nodes):
+            rrf = (1.2 / (k_rrf + b_rank.get(i, 60))) + (1.0 / (k_rrf + d_rank.get(i, 60)))
+            exact = 0.03 if (n.name.split(".")[-1].lower() in q_low and len(n.name) >= 4) else 0.0
+            exact += 0.03 if any(p.lower() in q_low for p in n.http_paths) else 0.0
+            test_pen = 0.65 if (n.layer == "test" and "test" not in q_low) else 1.0
+            base[i] = (rrf + exact) * test_pen
+        return base
+
+    def _degree_damped_boost(self, base: np.ndarray) -> np.ndarray:
+        seed_idxs = [int(i) for i in np.argsort(-base)[:4]]
+        g_boost = np.zeros(len(self.nodes), dtype=np.float64)
+        for s_rank, s_i in enumerate(seed_idxs):
+            sid = self.nodes[s_i].id
+            s_val = base[s_i] * (0.85 ** s_rank)
+            self._apply_neighbor_boost(g_boost, self.graph.out_adj.get(sid, []), s_val * 0.22)
+            self._apply_neighbor_boost(g_boost, self.graph.in_adj.get(sid, []), s_val * 0.18)
+        return g_boost
+
+    def _apply_neighbor_boost(self, g_boost: np.ndarray, neighbors: list[str], weight: float) -> None:
+        for nb in neighbors:
+            ni = self.node_idx.get(nb)
+            if ni is not None and self.nodes[ni].layer != "test":
+                deg = max(1, self.nodes[ni].in_degree + self.nodes[ni].out_degree)
+                g_boost[ni] += weight / math.sqrt(deg)
+
+    def _rank_candidates(self, question: str, mode: str, top_k: int) -> list[tuple[int, float, float]]:
+        if mode == "naive_bm25":
+            raw_s = self._bm25(question, naive=True)
+            order = [int(i) for i in np.argsort(-raw_s)[:top_k]]
+            max_s = max(float(raw_s[order[0]]), 1e-6) if order else 1.0
+            return [(i, float(raw_s[i] / max_s), 0.0) for i in order]
+        base = self._hybrid_base_scores(question)
+        if mode == "symbol_hybrid":
+            order = [int(i) for i in np.argsort(-base)[:top_k]]
+            max_s = max(float(base[order[0]]), 1e-6)
+            return [(i, float(base[i] / max_s), 0.0) for i in order]
+        g_boost = self._degree_damped_boost(base)
+        total = base + g_boost
+        order = [int(i) for i in np.argsort(-total)[:top_k]]
+        max_s = max(float(total[order[0]]), 1e-6)
+        return [(i, float(total[i] / max_s), float(g_boost[i] / max_s)) for i in order]
+
+    def _build_flow_chain(self, top_ids: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+        if not top_ids:
+            return [], []
+        layer_order = {"frontend": 0, "api": 1, "script": 2, "core": 3, "test": 4}
+        ordered = sorted(top_ids[:5], key=lambda nid: layer_order.get(self.nodes[self.node_idx[nid]].layer, 5))
+        flow_chain: list[dict[str, Any]] = []
+        flow_edges: list[dict[str, str]] = []
+        seen_chain: set[str] = set()
+        seen_edges: set[tuple[str, str]] = set()
+        for a, b in zip(ordered, ordered[1:]):
+            p = self.graph.trace_path(a, b, max_hops=3)
+            for x, y in zip(p, p[1:]) if len(p) >= 2 else []:
+                for node_id in (x, y):
+                    if node_id not in seen_chain:
+                        seen_chain.add(node_id)
+                        flow_chain.append(self.nodes[self.node_idx[node_id]].to_summary())
+                if (x, y) not in seen_edges:
+                    seen_edges.add((x, y))
+                    kind = "http" if any(ed.source == x and ed.target == y and ed.kind == "http" for ed in self.graph.edges) else "call"
+                    flow_edges.append({"source": x, "target": y, "kind": kind})
+        if not flow_chain:
+            flow_chain = [self.nodes[self.node_idx[nid]].to_summary() for nid in ordered[:4]]
+        return flow_chain, flow_edges
+
+    def _synthesize_answer(self, question: str, mode: str, flow_chain: list[dict[str, Any]]) -> tuple[str, str]:
+        chain_nodes = [self.graph.nodes[c["id"]] for c in flow_chain]
+        llm_answer = self._optional_llm_summary(question, chain_nodes) if mode == "graph_rag" else None
+        if llm_answer:
+            return llm_answer, "llm"
+        if not flow_chain:
+            return "No matching code symbols found.", "graph_trace"
+        steps_txt = " → ".join(f"`{c['name']}` ({c['file']}:{c['start_line']})" for c in flow_chain[:5])
+        lead = flow_chain[0]
+        br = self.graph.blast_radius(lead["id"], max_depth=1)
+        answer = (
+            f"Traced execution chain: {steps_txt}. "
+            f"Primary symbol `{lead['name']}` ({lead['layer']} layer, complexity {lead['complexity']}) "
+            f"has {len(br['upstream'])} direct caller(s) and calls {len(br['downstream'])} downstream symbol(s)."
+        )
+        return answer, "graph_trace"
+
     def query(self, question: str, mode: str = "graph_rag", top_k: int = 6) -> dict[str, Any]:
         """mode: 'naive_bm25' | 'symbol_hybrid' | 'graph_rag'"""
         t0 = time.perf_counter()
         if not self.nodes:
             return {"question": question, "mode": mode, "results": [], "flow_chain": [], "answer": "No code symbols indexed.", "latency_ms": 0.0}
 
-        if mode == "naive_bm25":
-            raw_s = self._bm25(question, naive=True)
-            order = [int(i) for i in np.argsort(-raw_s)[:top_k]]
-            max_s = max(float(raw_s[order[0]]), 1e-6) if order else 1.0
-            scored = [(i, float(raw_s[i] / max_s), 0.0) for i in order]
-        else:
-            b = self._bm25(question, naive=False)
-            d = self._dense(question)
-            # Weighted RRF over identifier-aware BM25 + Dense SVD
-            k_rrf = 40
-            b_rank = {int(i): r for r, i in enumerate(np.argsort(-b)[:24], start=1)}
-            d_rank = {int(i): r for r, i in enumerate(np.argsort(-d)[:24], start=1)}
-            base = np.zeros(len(self.nodes), dtype=np.float64)
-            q_low = question.lower()
-            for i, n in enumerate(self.nodes):
-                rrf = (1.2 / (k_rrf + b_rank.get(i, 60))) + (1.0 / (k_rrf + d_rank.get(i, 60)))
-                # Exact symbol or route mention boost
-                exact = 0.0
-                if n.name.split(".")[-1].lower() in q_low and len(n.name) >= 4:
-                    exact += 0.03
-                if any(p.lower() in q_low for p in n.http_paths):
-                    exact += 0.03
-                # Downrank unit tests unless user asks about tests
-                test_pen = 0.65 if (n.layer == "test" and "test" not in q_low) else 1.0
-                base[i] = (rrf + exact) * test_pen
-
-            if mode == "symbol_hybrid":
-                order = [int(i) for i in np.argsort(-base)[:top_k]]
-                max_s = max(float(base[order[0]]), 1e-6)
-                scored = [(i, float(base[i] / max_s), 0.0) for i in order]
-            else:
-                # Degree-damped 1-hop call-graph expansion (prevents utility hubs like `escapeHtml`
-                # from hijacking #1 while boosting true cross-file multi-hop neighbors!)
-                seed_idxs = [int(i) for i in np.argsort(-base)[:4]]
-                g_boost = np.zeros(len(self.nodes), dtype=np.float64)
-                for s_rank, s_i in enumerate(seed_idxs):
-                    sid = self.nodes[s_i].id
-                    s_val = base[s_i] * (0.85 ** s_rank)
-                    out_nbs = self.graph.out_adj.get(sid, [])
-                    in_nbs = self.graph.in_adj.get(sid, [])
-                    for nb in out_nbs:
-                        ni = self.node_idx.get(nb)
-                        if ni is not None and self.nodes[ni].layer != "test":
-                            deg = max(1, self.nodes[ni].in_degree + self.nodes[ni].out_degree)
-                            g_boost[ni] += s_val * 0.22 / math.sqrt(deg)
-                    for nb in in_nbs:
-                        ni = self.node_idx.get(nb)
-                        if ni is not None and self.nodes[ni].layer != "test":
-                            deg = max(1, self.nodes[ni].in_degree + self.nodes[ni].out_degree)
-                            g_boost[ni] += s_val * 0.18 / math.sqrt(deg)
-                # Keep strong seed bonus so graph expansion complements rather than replaces exact matches
-                total = base + g_boost
-                order = [int(i) for i in np.argsort(-total)[:top_k]]
-                max_s = max(float(total[order[0]]), 1e-6)
-                scored = [(i, float(total[i] / max_s), float(g_boost[i] / max_s)) for i in order]
-
-        results = []
-        top_ids = []
-        for idx, sc, boost in scored:
-            n = self.nodes[idx]
-            top_ids.append(n.id)
-            results.append(
-                {
-                    **n.to_summary(),
-                    "score": round(sc, 4),
-                    "graph_boost": round(boost, 4),
-                    "code_preview": "\n".join(n.code.splitlines()[:10]),
-                }
-            )
-
-        # Build an ordered multi-hop execution flow chain connecting top retrieved nodes!
-        flow_chain: list[dict[str, Any]] = []
-        flow_edges: list[dict[str, str]] = []
-        if top_ids:
-            # Prefer starting from frontend -> api -> core if present in top results
-            layer_order = {"frontend": 0, "api": 1, "script": 2, "core": 3, "test": 4}
-            ordered = sorted(top_ids[:5], key=lambda nid: layer_order.get(self.nodes[self.node_idx[nid]].layer, 5))
-            seen_chain = set()
-            for a, b in zip(ordered, ordered[1:]):
-                p = self.graph.trace_path(a, b, max_hops=3)
-                if len(p) >= 2:
-                    for x, y in zip(p, p[1:]):
-                        if x not in seen_chain:
-                            seen_chain.add(x)
-                            flow_chain.append(self.nodes[self.node_idx[x]].to_summary())
-                        if y not in seen_chain:
-                            seen_chain.add(y)
-                            flow_chain.append(self.nodes[self.node_idx[y]].to_summary())
-                        ek = (x, y)
-                        if ek not in {(e["source"], e["target"]) for e in flow_edges}:
-                            kind = "http" if any(ed.source == x and ed.target == y and ed.kind == "http" for ed in self.graph.edges) else "call"
-                            flow_edges.append({"source": x, "target": y, "kind": kind})
-            if not flow_chain:
-                flow_chain = [self.nodes[self.node_idx[nid]].to_summary() for nid in ordered[:4]]
-
-        chain_nodes = [self.graph.nodes[c["id"]] for c in flow_chain]
-        llm_answer = self._optional_llm_summary(question, chain_nodes) if mode == "graph_rag" else None
-        if llm_answer:
-            answer = llm_answer
-            synth_mode = "llm"
-        else:
-            synth_mode = "graph_trace"
-            if flow_chain:
-                steps_txt = " → ".join(f"`{c['name']}` ({c['file']}:{c['start_line']})" for c in flow_chain[:5])
-                lead = flow_chain[0]
-                br = self.graph.blast_radius(lead["id"], max_depth=1)
-                answer = (
-                    f"Traced execution chain: {steps_txt}. "
-                    f"Primary symbol `{lead['name']}` ({lead['layer']} layer, complexity {lead['complexity']}) "
-                    f"has {len(br['upstream'])} direct caller(s) and calls {len(br['downstream'])} downstream symbol(s)."
-                )
-            else:
-                answer = "No matching code symbols found."
-
+        scored = self._rank_candidates(question, mode, top_k)
+        results = [
+            {
+                **self.nodes[idx].to_summary(),
+                "score": round(sc, 4),
+                "graph_boost": round(boost, 4),
+                "code_preview": "\n".join(self.nodes[idx].code.splitlines()[:10]),
+            }
+            for idx, sc, boost in scored
+        ]
+        top_ids = [r["id"] for r in results]
+        flow_chain, flow_edges = self._build_flow_chain(top_ids)
+        answer, synth_mode = self._synthesize_answer(question, mode, flow_chain)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return {
             "question": question,
