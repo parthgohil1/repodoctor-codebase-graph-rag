@@ -151,11 +151,13 @@ function renderSpark(elId, color, seedVal) {
     const v = 6 + ((seedVal * (i + 3) * 17) % 14) * (0.45 + 0.05 * i);
     return `${(i * 100) / 11},${Math.max(2, 20 - Math.min(18, v))}`;
   }).join(" ");
-  $(elId).innerHTML = `<svg viewBox="0 0 100 22" preserveAspectRatio="none"><polyline fill="none" stroke="${color}" stroke-width="1.8" points="${pts}" opacity="0.85"/></svg>`;
+  $(elId).innerHTML = `<svg viewBox="0 0 100 22" preserveAspectRatio="none"><polyline fill="none" stroke="${esc(color)}" stroke-width="1.8" points="${esc(pts)}" opacity="0.85"/></svg>`;
 }
 
 async function selectRepo(repoId) {
   state.activeRepo = repoId;
+  const sel = $("repoSelect");
+  if (sel && sel.value !== repoId) sel.value = repoId;
   state.selectedNodeId = null;
   $("inspectorDrawer").hidden = true;
   renderTraceChips();
@@ -549,7 +551,7 @@ function renderDoctor() {
   const score = d.health_score;
   const color = score >= 80 ? "#73bf69" : (score >= 60 ? "#ff9830" : "#f2495c");
   const circ = 2 * Math.PI * 56, off = circ * (1 - score / 100);
-  $("healthGauge").innerHTML = `<svg viewBox="0 0 140 140"><circle cx="70" cy="70" r="56" fill="none" stroke="#262b35" stroke-width="12"/><circle cx="70" cy="70" r="56" fill="none" stroke="${color}" stroke-width="12" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 70 70)"/><text x="70" y="68" text-anchor="middle" fill="${color}" font-family="monospace" font-size="30" font-weight="700">${score}</text><text x="70" y="88" text-anchor="middle" fill="#98a2b3" font-family="monospace" font-size="11">GRADE ${d.grade}</text></svg>`;
+  $("healthGauge").innerHTML = `<svg viewBox="0 0 140 140"><circle cx="70" cy="70" r="56" fill="none" stroke="#262b35" stroke-width="12"/><circle cx="70" cy="70" r="56" fill="none" stroke="${esc(color)}" stroke-width="12" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" transform="rotate(-90 70 70)"/><text x="70" y="68" text-anchor="middle" fill="${esc(color)}" font-family="monospace" font-size="30" font-weight="700">${esc(score)}</text><text x="70" y="88" text-anchor="middle" fill="#98a2b3" font-family="monospace" font-size="11">GRADE ${esc(d.grade)}</text></svg>`;
   const maxHs = Math.max(...d.hotspots.map((h) => h.findings * 10 + h.complexity + h.degree), 1);
   $("hotspotBars").innerHTML = d.hotspots.map((h) => {
     const val = h.findings * 10 + h.complexity + h.degree;
@@ -611,7 +613,7 @@ function renderEvalChart(summary) {
     bars += `<text x="${(gx + (bw * metrics.length) / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="#98a2b3" font-size="10" font-family="monospace">${md.label}</text>`;
   });
   const leg = metrics.map((m, i) => `<rect x="${pL + i * 115}" y="5" width="9" height="9" rx="2" fill="${m.col}"/><text x="${pL + 14 + i * 115}" y="13" fill="#98a2b3" font-size="10" font-family="monospace">${m.name}</text>`).join("");
-  $("evalChartBox").innerHTML = `<svg viewBox="0 0 ${W} ${H}">${leg}${grid}${bars}</svg>`;
+  $("evalChartBox").innerHTML = `<svg viewBox="0 0 ${esc(W)} ${esc(H)}">${leg}${grid}${bars}</svg>`;
 }
 
 $("scanRepoBtn").addEventListener("click", () => {
