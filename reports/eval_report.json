@@ -1,0 +1,411 @@
+{
+  "summary": {
+    "naive_bm25": {
+      "hit_at_1": 0.2857,
+      "multi_hop_recall_at_5": 0.3512,
+      "mrr": 0.4762,
+      "avg_latency_ms": 1.36,
+      "query_count": 14
+    },
+    "symbol_hybrid": {
+      "hit_at_1": 0.2143,
+      "multi_hop_recall_at_5": 0.4107,
+      "mrr": 0.4405,
+      "avg_latency_ms": 1.83,
+      "query_count": 14
+    },
+    "graph_rag": {
+      "hit_at_1": 0.2857,
+      "multi_hop_recall_at_5": 0.4345,
+      "mrr": 0.4762,
+      "avg_latency_ms": 1.61,
+      "query_count": 14
+    }
+  },
+  "details": {
+    "naive_bm25": [
+      {
+        "id": "mg1",
+        "repo": "mini-gpt",
+        "question": "Trace how a log line from the browser gets scanned for anomalies",
+        "hit_at_1": false,
+        "recall_at_5": 0.333,
+        "mrr": 0.5,
+        "got_top": "evaluate.py::_select_demo_examples"
+      },
+      {
+        "id": "mg2",
+        "repo": "mini-gpt",
+        "question": "Where is causal attention masking implemented and applied?",
+        "hit_at_1": false,
+        "recall_at_5": 0.0,
+        "mrr": 0.0,
+        "got_top": "gpt.py::MultiHeadAttention"
+      },
+      {
+        "id": "mg3",
+        "repo": "mini-gpt",
+        "question": "How are model checkpoints loaded safely from disk?",
+        "hit_at_1": false,
+        "recall_at_5": 0.0,
+        "mrr": 0.0,
+        "got_top": "server.py::ModelCache"
+      },
+      {
+        "id": "mg4",
+        "repo": "mini-gpt",
+        "question": "Trace batch log scanning from the UI to PyTorch scoring",
+        "hit_at_1": false,
+        "recall_at_5": 0.333,
+        "mrr": 0.25,
+        "got_top": "web/app.js::setScanMode"
+      },
+      {
+        "id": "mg5",
+        "repo": "mini-gpt",
+        "question": "Where are ROC-AUC and leak-free val P99 thresholds calculated?",
+        "hit_at_1": false,
+        "recall_at_5": 0.333,
+        "mrr": 0.5,
+        "got_top": "evaluate.py::main"
+      },
+      {
+        "id": "mg6",
+        "repo": "mini-gpt",
+        "question": "How does live token streaming work from browser to GPT?",
+        "hit_at_1": false,
+        "recall_at_5": 0.333,
+        "mrr": 0.5,
+        "got_top": "gpt.py::parse_args"
+      },
+      {
+        "id": "mg7",
+        "repo": "mini-gpt",
+        "question": "What happens when a user clicks Mutate and Verify in Attention Lab?",
+        "hit_at_1": false,
+        "recall_at_5": 0.0,
+        "mrr": 0.0,
+        "got_top": "log_dataset.py::_make_anomaly"
+      },
+      {
+        "id": "mg8",
+        "repo": "mini-gpt",
+        "question": "How does the demo web app middleware ship logs to SentinelGPT?",
+        "hit_at_1": false,
+        "recall_at_5": 0.5,
+        "mrr": 0.333,
+        "got_top": "demo_app_integration.py::SentinelLogMiddleware"
+      },
+      {
+        "id": "rg1",
+        "repo": "production-rag-eval",
+        "question": "Trace asking a question from the browser through hybrid search and refusal",
+        "hit_at_1": false,
+        "recall_at_5": 0.25,
+        "mrr": 0.333,
+        "got_top": "web/app.js::runCompare"
+      },
+      {
+        "id": "rg2",
+        "repo": "production-rag-eval",
+        "question": "Where are PDF footers stripped and paragraphs chunked?",
+        "hit_at_1": true,
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "got_top": "rag/chunking.py::load_document_pages"
+      },
+      {
+        "id": "rg3",
+        "repo": "production-rag-eval",
+        "question": "How does Reciprocal Rank Fusion combine BM25 and SVD embeddings?",
+        "hit_at_1": true,
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "got_top": "rag/retrieval.py::reciprocal_rank_fusion"
+      },
+      {
+        "id": "rg4",
+        "repo": "production-rag-eval",
+        "question": "Where are citations and numbers checked for faithfulness?",
+        "hit_at_1": false,
+        "recall_at_5": 1.0,
+        "mrr": 0.25,
+        "got_top": "rag/pipeline.py::_suggest_followups"
+      },
+      {
+        "id": "rg5",
+        "repo": "production-rag-eval",
+        "question": "Trace opening a full source page modal from a citation click",
+        "hit_at_1": true,
+        "recall_at_5": 0.333,
+        "mrr": 1.0,
+        "got_top": "rag/pipeline.py::RAGEngine.get_page"
+      },
+      {
+        "id": "rg6",
+        "repo": "production-rag-eval",
+        "question": "Where are user feedback ratings and eval suite promotions saved?",
+        "hit_at_1": true,
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "got_top": "web/app.js::submitFeedback"
+      }
+    ],
+    "symbol_hybrid": [
+      {
+        "id": "mg1",
+        "repo": "mini-gpt",
+        "question": "Trace how a log line from the browser gets scanned for anomalies",
+        "hit_at_1": false,
+        "recall_at_5": 0.667,
+        "mrr": 0.5,
+        "got_top": "server.py::ModelCache.get"
+      },
+      {
+        "id": "mg2",
+        "repo": "mini-gpt",
+        "question": "Where is causal attention masking implemented and applied?",
+        "hit_at_1": false,
+        "recall_at_5": 0.0,
+        "mrr": 0.0,
+        "got_top": "self_attention_steps.py::self_attention_v2"
+      },
+      {
+        "id": "mg3",
+        "repo": "mini-gpt",
+        "question": "How are model checkpoints loaded safely from disk?",
+        "hit_at_1": false,
+        "recall_at_5": 0.0,
+        "mrr": 0.0,
+        "got_top": "server.py::ModelCache"
+      },
+      {
+        "id": "mg4",
+        "repo": "mini-gpt",
+        "question": "Trace batch log scanning from the UI to PyTorch scoring",
+        "hit_at_1": false,
+        "recall_at_5": 0.0,
+        "mrr": 0.0,
+        "got_top": "anomaly.py::score_lines_batch"
+      },
+      {
+        "id": "mg5",
+        "repo": "mini-gpt",
+        "question": "Where are ROC-AUC and leak-free val P99 thresholds calculated?",
+        "hit_at_1": true,
+        "recall_at_5": 0.667,
+        "mrr": 1.0,
+        "got_top": "anomaly.py::calibrate_val_thresholds"
+      },
+      {
+        "id": "mg6",
+        "repo": "mini-gpt",
+        "question": "How does live token streaming work from browser to GPT?",
+        "hit_at_1": false,
+        "recall_at_5": 0.333,
+        "mrr": 0.5,
+        "got_top": "data_utils.py::CharTokenizer"
+      },
+      {
+        "id": "mg7",
+        "repo": "mini-gpt",
+        "question": "What happens when a user clicks Mutate and Verify in Attention Lab?",
+        "hit_at_1": false,
+        "recall_at_5": 0.0,
+        "mrr": 0.0,
+        "got_top": "log_dataset.py::_make_anomaly"
+      },
+      {
+        "id": "mg8",
+        "repo": "mini-gpt",
+        "question": "How does the demo web app middleware ship logs to SentinelGPT?",
+        "hit_at_1": false,
+        "recall_at_5": 0.5,
+        "mrr": 0.5,
+        "got_top": "demo_app_integration.py::SentinelLogMiddleware"
+      },
+      {
+        "id": "rg1",
+        "repo": "production-rag-eval",
+        "question": "Trace asking a question from the browser through hybrid search and refusal",
+        "hit_at_1": false,
+        "recall_at_5": 0.25,
+        "mrr": 0.333,
+        "got_top": "rag/retrieval.py::BM25Index.search"
+      },
+      {
+        "id": "rg2",
+        "repo": "production-rag-eval",
+        "question": "Where are PDF footers stripped and paragraphs chunked?",
+        "hit_at_1": false,
+        "recall_at_5": 0.5,
+        "mrr": 0.5,
+        "got_top": "rag/chunking.py::Chunk"
+      },
+      {
+        "id": "rg3",
+        "repo": "production-rag-eval",
+        "question": "How does Reciprocal Rank Fusion combine BM25 and SVD embeddings?",
+        "hit_at_1": true,
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "got_top": "rag/retrieval.py::reciprocal_rank_fusion"
+      },
+      {
+        "id": "rg4",
+        "repo": "production-rag-eval",
+        "question": "Where are citations and numbers checked for faithfulness?",
+        "hit_at_1": false,
+        "recall_at_5": 1.0,
+        "mrr": 0.333,
+        "got_top": "rag/chunking.py::Chunk.citation"
+      },
+      {
+        "id": "rg5",
+        "repo": "production-rag-eval",
+        "question": "Trace opening a full source page modal from a citation click",
+        "hit_at_1": false,
+        "recall_at_5": 0.333,
+        "mrr": 0.5,
+        "got_top": "rag/chunking.py::Chunk.citation"
+      },
+      {
+        "id": "rg6",
+        "repo": "production-rag-eval",
+        "question": "Where are user feedback ratings and eval suite promotions saved?",
+        "hit_at_1": true,
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "got_top": "web/app.js::submitFeedback"
+      }
+    ],
+    "graph_rag": [
+      {
+        "id": "mg1",
+        "repo": "mini-gpt",
+        "question": "Trace how a log line from the browser gets scanned for anomalies",
+        "hit_at_1": true,
+        "recall_at_5": 0.667,
+        "mrr": 1.0,
+        "got_top": "server.py::api_anomaly_scan"
+      },
+      {
+        "id": "mg2",
+        "repo": "mini-gpt",
+        "question": "Where is causal attention masking implemented and applied?",
+        "hit_at_1": false,
+        "recall_at_5": 0.0,
+        "mrr": 0.0,
+        "got_top": "self_attention_steps.py::self_attention_v2"
+      },
+      {
+        "id": "mg3",
+        "repo": "mini-gpt",
+        "question": "How are model checkpoints loaded safely from disk?",
+        "hit_at_1": false,
+        "recall_at_5": 0.0,
+        "mrr": 0.0,
+        "got_top": "server.py::ModelCache"
+      },
+      {
+        "id": "mg4",
+        "repo": "mini-gpt",
+        "question": "Trace batch log scanning from the UI to PyTorch scoring",
+        "hit_at_1": false,
+        "recall_at_5": 0.333,
+        "mrr": 0.25,
+        "got_top": "data_utils.py::get_batch"
+      },
+      {
+        "id": "mg5",
+        "repo": "mini-gpt",
+        "question": "Where are ROC-AUC and leak-free val P99 thresholds calculated?",
+        "hit_at_1": true,
+        "recall_at_5": 0.667,
+        "mrr": 1.0,
+        "got_top": "anomaly.py::calibrate_val_thresholds"
+      },
+      {
+        "id": "mg6",
+        "repo": "mini-gpt",
+        "question": "How does live token streaming work from browser to GPT?",
+        "hit_at_1": false,
+        "recall_at_5": 0.333,
+        "mrr": 0.5,
+        "got_top": "data_utils.py::CharTokenizer"
+      },
+      {
+        "id": "mg7",
+        "repo": "mini-gpt",
+        "question": "What happens when a user clicks Mutate and Verify in Attention Lab?",
+        "hit_at_1": false,
+        "recall_at_5": 0.0,
+        "mrr": 0.0,
+        "got_top": "log_dataset.py::_rand_user"
+      },
+      {
+        "id": "mg8",
+        "repo": "mini-gpt",
+        "question": "How does the demo web app middleware ship logs to SentinelGPT?",
+        "hit_at_1": false,
+        "recall_at_5": 0.5,
+        "mrr": 0.5,
+        "got_top": "demo_app_integration.py::SentinelLogMiddleware"
+      },
+      {
+        "id": "rg1",
+        "repo": "production-rag-eval",
+        "question": "Trace asking a question from the browser through hybrid search and refusal",
+        "hit_at_1": false,
+        "recall_at_5": 0.25,
+        "mrr": 0.25,
+        "got_top": "rag/retrieval.py::BM25Index.search"
+      },
+      {
+        "id": "rg2",
+        "repo": "production-rag-eval",
+        "question": "Where are PDF footers stripped and paragraphs chunked?",
+        "hit_at_1": false,
+        "recall_at_5": 0.5,
+        "mrr": 0.5,
+        "got_top": "rag/chunking.py::Chunk"
+      },
+      {
+        "id": "rg3",
+        "repo": "production-rag-eval",
+        "question": "How does Reciprocal Rank Fusion combine BM25 and SVD embeddings?",
+        "hit_at_1": true,
+        "recall_at_5": 0.5,
+        "mrr": 1.0,
+        "got_top": "rag/retrieval.py::reciprocal_rank_fusion"
+      },
+      {
+        "id": "rg4",
+        "repo": "production-rag-eval",
+        "question": "Where are citations and numbers checked for faithfulness?",
+        "hit_at_1": false,
+        "recall_at_5": 1.0,
+        "mrr": 0.333,
+        "got_top": "rag/generator.py::VerificationReport"
+      },
+      {
+        "id": "rg5",
+        "repo": "production-rag-eval",
+        "question": "Trace opening a full source page modal from a citation click",
+        "hit_at_1": false,
+        "recall_at_5": 0.333,
+        "mrr": 0.333,
+        "got_top": "rag/chunking.py::Chunk.citation"
+      },
+      {
+        "id": "rg6",
+        "repo": "production-rag-eval",
+        "question": "Where are user feedback ratings and eval suite promotions saved?",
+        "hit_at_1": true,
+        "recall_at_5": 1.0,
+        "mrr": 1.0,
+        "got_top": "server.py::api_feedback_post"
+      }
+    ]
+  }
+}
